@@ -45,6 +45,7 @@ export interface ReviewerLog {
 export interface ApiAnalyticsModelStat {
   requests: number;
   tokens: number;
+  errors: number;
   inputTokens: number;
   outputTokens: number;
   apiKeyRequests: number;
@@ -58,6 +59,7 @@ export interface ApiAnalyticsDay {
 
 export interface ApiAnalytics {
   totalRequests: number;
+  avgLatencyMs: number;
   totalTokens: number;
   avgTokensPerRequest: number;
   webRequests: number;

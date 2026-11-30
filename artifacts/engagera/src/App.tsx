@@ -27,6 +27,7 @@ import AdminModels from "./pages/admin/models";
 import AdminAnalytics from "./pages/admin/analytics";
 import AdminStorage from "./pages/admin/storage";
 import Generate from "./pages/generate";
+import Workspace from "./pages/workspace";
 import NotFound from "@/pages/not-found";
 import { useIsAdmin } from "@/hooks/useIsAdmin";
 
@@ -137,6 +138,7 @@ function Router() {
       <Route path="/admin/analytics"><AdminRoute component={AdminAnalytics} /></Route>
       <Route path="/admin/storage"><AdminRoute component={AdminStorage} /></Route>
       <Route path="/generate"><ProtectedRoute component={Generate} /></Route>
+      <Route path="/workspace"><ProtectedRoute component={Workspace} /></Route>
       <Route component={NotFound} />
     </Switch>
   );

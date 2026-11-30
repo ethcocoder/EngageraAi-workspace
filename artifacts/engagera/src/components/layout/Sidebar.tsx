@@ -1,12 +1,13 @@
 import React from "react";
 import { Link, useLocation } from "wouter";
-import { LayoutDashboard, Activity, FileText, ChevronRight } from "lucide-react";
+import { LayoutDashboard, Activity, FileText, FolderOpen, ChevronRight } from "lucide-react";
 import { cn } from "@/lib/utils";
 import { logoSrc } from "@/lib/assets";
 
 const navItems = [
   { title: "Dashboard", href: "/dashboard", icon: LayoutDashboard },
   { title: "Usage",     href: "/usage",     icon: Activity },
+  { title: "Workspace", href: "/workspace", icon: FolderOpen },
   { title: "Docs",      href: "/docs",      icon: FileText },
 ];
 
