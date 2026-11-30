@@ -187,6 +187,65 @@ Deno.serve(async (req: Request) => {
       return json({ item: displayItem(archive as Item) }, 201);
     }
 
+    if (req.method === "GET" && path === "runs") {
+      const { data: runs, error } = await client
+        .from("engagera_workspace_runs")
+        .select("id, title, prompt, status, selected_item_ids, result_item_id, created_at, updated_at")
+        .eq("user_id", userId)
+        .order("updated_at", { ascending: false })
+        .limit(50);
+      if (error) return json({ error: error.message }, 500);
+      return json({ runs: runs ?? [] });
+    }
+
+    if (req.method === "POST" && path === "run") {
+      const body = await req.json().catch(() => ({}));
+      const prompt = typeof body.prompt === "string" ? body.prompt.trim() : "";
+      if (!prompt || prompt.length > 12000) return json({ error: "Task prompt must be between 1 and 12,000 characters" }, 400);
+      const title = cleanName(body.title ?? prompt.slice(0, 80)) ?? "Workspace task";
+      const selectedIds = Array.isArray(body.selectedItemIds)
+        ? body.selectedItemIds.map((value: unknown) => numberId(String(value))).filter((value: number | null): value is number => value !== null).slice(0, MAX_ITEMS_PER_ZIP)
+        : [];
+      if (selectedIds.length) {
+        const items = await allItems(client, userId);
+        if (selectedIds.some((id: number) => !items.some((item) => item.id === id))) return json({ error: "One or more selected workspace items are unavailable" }, 404);
+      }
+      const { data: run, error } = await client
+        .from("engagera_workspace_runs")
+        .insert({ user_id: userId, title, prompt, selected_item_ids: selectedIds, status: "queued" })
+        .select("id, title, prompt, status, selected_item_ids, result_item_id, created_at, updated_at")
+        .single();
+      if (error || !run) return json({ error: error?.message ?? "Unable to create task" }, 500);
+      await client.from("engagera_workspace_run_events").insert({
+        run_id: run.id,
+        user_id: userId,
+        event_type: "plan",
+        message: "Task queued. The selected files are available as task context.",
+        metadata: { selectedItemCount: selectedIds.length, execution: "controlled" },
+      });
+      return json({ run }, 201);
+    }
+
+    const runMatch = path.match(/^run\/([0-9a-f-]+)$/i);
+    if (req.method === "GET" && runMatch) {
+      const { data: run } = await client.from("engagera_workspace_runs").select("id, title, prompt, status, selected_item_ids, result_item_id, created_at, updated_at").eq("id", runMatch[1]).eq("user_id", userId).maybeSingle();
+      if (!run) return json({ error: "Task not found" }, 404);
+      const { data: events, error } = await client.from("engagera_workspace_run_events").select("id, event_type, message, metadata, created_at").eq("run_id", run.id).eq("user_id", userId).order("created_at", { ascending: true }).limit(200);
+      if (error) return json({ error: error.message }, 500);
+      return json({ run, events: events ?? [] });
+    }
+
+    if (req.method === "POST" && path.match(/^run\/[0-9a-f-]+\/cancel$/i)) {
+      const runId = path.split("/")[1];
+      const { data: run } = await client.from("engagera_workspace_runs").select("id, status").eq("id", runId).eq("user_id", userId).maybeSingle();
+      if (!run) return json({ error: "Task not found" }, 404);
+      if (["completed", "failed", "cancelled"].includes(run.status)) return json({ error: "Task is already finished" }, 409);
+      const { data: updated, error } = await client.from("engagera_workspace_runs").update({ status: "cancelled", updated_at: new Date().toISOString() }).eq("id", runId).eq("user_id", userId).select("id, status, updated_at").single();
+      if (error) return json({ error: error.message }, 500);
+      await client.from("engagera_workspace_run_events").insert({ run_id: runId, user_id: userId, event_type: "status", message: "Task cancelled by the user.", metadata: {} });
+      return json({ run: updated });
+    }
+
     const deleteMatch = path.match(/^item\/(\d+)$/);
     if (req.method === "DELETE" && deleteMatch) {
       const id = numberId(deleteMatch[1]);
